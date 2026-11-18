@@ -1,0 +1,33 @@
+# Overlay for the official bitrix-tools/env-docker development environment.
+services:
+  mysql:
+    container_name: !reset null
+    environment:
+      MYSQL_ROOT_PASSWORD: eventhub-bitrix-root-local
+      MYSQL_DATABASE: eventhub_bitrix
+      MYSQL_USER: eventhub_bitrix
+      MYSQL_PASSWORD: eventhub-bitrix-local
+  php:
+    container_name: !reset null
+    depends_on: !override [mysql]
+    environment:
+      EVENTHUB_CONTENT_TOKEN: ${EVENTHUB_CONTENT_TOKEN:-eventhub-content-local}
+    volumes:
+      - ../eventhub/bitrix/eventhub-content.php:/opt/www/eventhub-content.php:ro
+  nginx:
+    container_name: !reset null
+    depends_on: [php]
+    ports: !override ["127.0.0.1:8588:80"]
+    networks:
+      eventhub-content:
+        aliases: [bitrix-content]
+    volumes:
+      - ../eventhub/docker/bitrix-no-push.conf:/etc/nginx/inc/push.conf:ro
+      - ../eventhub/docker/bitrix-no-push.conf:/etc/nginx/inc/push_secure.conf:ro
+
+networks:
+  dev:
+    ipam: !reset null
+  eventhub-content:
+    name: eventhub-content
+    internal: true

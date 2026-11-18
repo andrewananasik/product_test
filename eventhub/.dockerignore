@@ -1,0 +1,7 @@
+.git
+backend/.git
+backend/.env*.local
+backend/.env.local.php
+backend/var/
+backend/vendor/
+frontend/

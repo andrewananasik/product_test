@@ -1,0 +1,28 @@
+services:
+  api:
+    environment: &payment-environment
+      PAYMENT_GATEWAY_PUBLIC_URL: ${PAYMENT_GATEWAY_PUBLIC_URL:-http://localhost:8081}
+      PAYMENT_GATEWAY_SHOP_ID: ${PAYMENT_GATEWAY_SHOP_ID:-eventhub-shop}
+      PAYMENT_GATEWAY_SECRET: ${PAYMENT_GATEWAY_SECRET:-test_secret_change_me}
+      EVENTHUB_PUBLIC_URL: ${EVENTHUB_PUBLIC_URL:-http://localhost:3000}
+    networks: [default, payment-gateway]
+
+  payment-refunds:
+    image: eventhub-api:local
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: *payment-environment
+      DATABASE_URL: postgresql://eventhub:eventhub-local@database:5432/eventhub?serverVersion=17
+    networks: [default, payment-gateway]
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    command: ["php", "bin/console", "messenger:consume", "payment_refunds", "--no-interaction", "--time-limit=3600"]
+
+networks:
+  payment-gateway:
+    name: eventhub-doubles
+    external: true

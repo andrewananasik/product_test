@@ -1,0 +1,29 @@
+security:
+    providers:
+        demo_participants:
+            memory:
+                users:
+                    demo-alice: { roles: [ROLE_USER] }
+                    demo-bob: { roles: [ROLE_USER] }
+
+    firewalls:
+        dev:
+            # Ensure dev tools and static assets are always allowed
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+        staff:
+            pattern: '^/api/staff(?:/|$)'
+            stateless: true
+            access_token:
+                token_handler: App\Security\StaffAccessTokenHandler
+        main:
+            stateless: true
+            provider: demo_participants
+            access_token:
+                token_handler: App\Security\DemoAccessTokenHandler
+
+    # Note: Only the *first* matching rule is applied
+    access_control:
+        - { path: '^/api/staff(?:/|$)', roles: [ROLE_ORGANIZER, ROLE_ADMIN] }
+        - { path: '^/api/me(?:/|$)', roles: ROLE_USER }
+        - { path: '^/api/events/[^/]+/registrations(?:/|$)', roles: ROLE_USER }

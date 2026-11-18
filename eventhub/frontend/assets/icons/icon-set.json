@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "primary_collection": "material-symbols",
+  "exceptions": {
+    "native": "System and browser control indicators"
+  }
+}

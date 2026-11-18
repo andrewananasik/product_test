@@ -1,0 +1,36 @@
+framework:
+    messenger:
+        failure_transport: failed
+
+        transports:
+            registration_mail:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options: { queue_name: registration_mail, use_notify: false }
+                retry_strategy:
+                    max_retries: 8
+                    delay: 30000
+                    multiplier: 2
+                    max_delay: 300000
+            payment_refunds:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options: { queue_name: payment_refunds, use_notify: false }
+                retry_strategy:
+                    max_retries: 8
+                    delay: 30000
+                    multiplier: 2
+                    max_delay: 300000
+            failed:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options: { queue_name: failed, use_notify: false }
+
+        routing:
+            'App\Registration\SendRegistrationConfirmation': registration_mail
+            'App\Payment\SendRefundNotice': registration_mail
+            'App\Payment\RefundPaymentBooking': payment_refunds
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                registration_mail: 'in-memory://'
+                payment_refunds: 'in-memory://'
