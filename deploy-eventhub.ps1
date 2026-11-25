@@ -53,11 +53,36 @@ if (!(Test-Path "$doubles/.env")) { Copy-Item "$doubles/.env.example" "$doubles/
 $bx = @('-p','eventhub-bitrix','-f','../bitrix-env/docker-compose.yml','-f','docker/bitrix.local.yaml')
 Run docker compose @bx up -d --wait nginx
 $php = @('exec','-T','--user','bitrix','--workdir','/opt/www','php')
-docker compose @bx @php test -s bitrix/.settings.php
-if ($LASTEXITCODE -ne 0) {
+function Test-BitrixAdministrator {
+    $probe = @'
+<?php
+if (!is_file('bitrix/.settings.php')) { echo 'pending'; exit; }
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+try {
+    $db = new mysqli('mysql', 'eventhub_bitrix', 'eventhub-bitrix-local', 'eventhub_bitrix');
+    $row = $db->query("SELECT 1 FROM b_user u JOIN b_user_group g ON g.USER_ID=u.ID WHERE u.ACTIVE='Y' AND g.GROUP_ID=1 LIMIT 1")->fetch_row();
+    echo $row ? 'ready' : 'pending';
+} catch (mysqli_sql_exception $error) {
+    if ($error->getCode() === 1146) { echo 'pending'; exit; }
+    fwrite(STDERR, "Bitrix database check failed: ".$error->getCode().PHP_EOL);
+    exit(1);
+}
+'@
+    $result = $probe | docker compose @bx @php php
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to verify the Bitrix administrator.' }
+    return $result -eq 'ready'
+}
+if (!(Test-BitrixAdministrator)) {
     Run docker compose @bx @php sh -ec 'if [ ! -s index.php ] && [ ! -s bitrixsetup.php ]; then wget -O bitrixsetup.tmp https://www.1c-bitrix.ru/download/scripts/bitrixsetup.php && mv bitrixsetup.tmp bitrixsetup.php; fi'
-    Write-Host 'Complete Bitrix Start at http://127.0.0.1:8588/bitrixsetup.php?lang=ru (resume: /index.php). DB host: mysql; existing database and user: eventhub_bitrix; DB password: eventhub-bitrix-local. Create the administrator.'
-    Read-Host 'After completing the wizard press Enter here to continue'
+    docker compose @bx @php test -s index.php
+    $url = if ($LASTEXITCODE -eq 0) { 'http://127.0.0.1:8588/index.php' } else { 'http://127.0.0.1:8588/bitrixsetup.php?lang=ru' }
+    Write-Host "Complete Bitrix Start at $url. DB host: mysql; existing database and user: eventhub_bitrix; DB password: eventhub-bitrix-local. Create the administrator."
+    Start-Process $url
+    do {
+        Read-Host 'Finish the wizard in the browser, then press Enter to check'
+        $ready = Test-BitrixAdministrator
+        if (!$ready) { Write-Host "Administrator not found yet. Continue at $url" }
+    } until ($ready)
 }
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 Get-Content bitrix/seed.php -Encoding UTF8 -Raw | docker compose @bx @php php
