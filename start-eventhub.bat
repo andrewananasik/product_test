@@ -36,10 +36,8 @@ for /f "delims=" %%R in ('git.exe remote get-url origin') do set "origin=%%R"
 if not "%origin%"=="%repo%" if not "%origin%"=="%sshRepo%" goto unexpected
 git.exe diff --quiet HEAD --
 if errorlevel 1 goto unexpected
-if not exist "deploy-eventhub.ps1" (
-    git.exe pull --ff-only origin main
-    if errorlevel 1 goto failed
-)
+git.exe pull --ff-only origin main
+if errorlevel 1 goto failed
 git.exe ls-files --error-unmatch deploy-eventhub.ps1 >nul
 if errorlevel 1 goto unexpected
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\deploy-eventhub.ps1"

@@ -51,6 +51,46 @@ Set-Location eventhub
 $doubles = '../tz/product-test-main'
 if (!(Test-Path "$doubles/.env")) { Copy-Item "$doubles/.env.example" "$doubles/.env" }
 $bx = @('-p','eventhub-bitrix','-f','../bitrix-env/docker-compose.yml','-f','docker/bitrix.local.yaml')
+$portOwners = @{
+    8588='eventhub-bitrix/nginx'; 3000='eventhub/web'; 8090='eventhub/api'
+    8081='eventhub-doubles/gateway'; 8025='eventhub-doubles/mailpit'
+    1025='eventhub-doubles/toxiproxy'; 8474='eventhub-doubles/toxiproxy'
+}
+$blockers = @{}
+$published = @{}
+foreach ($id in @(Run docker ps -q --no-trunc)) {
+    $container = (Run docker inspect $id | Out-String | ConvertFrom-Json)
+    $labels = $container.Config.Labels
+    $owner = "$($labels.'com.docker.compose.project')/$($labels.'com.docker.compose.service')"
+    foreach ($mapping in $container.NetworkSettings.Ports.PSObject.Properties) {
+        if ($mapping.Name -notlike '*/tcp') { continue }
+        foreach ($binding in $mapping.Value) {
+            if ($binding.HostIp -notin @('0.0.0.0','127.0.0.1','::','')) { continue }
+            $port = [int]$binding.HostPort
+            if (!$portOwners.ContainsKey($port)) { continue }
+            $published[$port] = $true
+            if ($owner -ne $portOwners[$port]) {
+                $blockers[$id] = $container.Name.TrimStart('/')
+                Write-Host "Port $port is used by Docker container $($blockers[$id]) (project/service $owner)."
+            }
+        }
+    }
+}
+foreach ($listener in Get-NetTCPConnection -State Listen) {
+    $port = [int]$listener.LocalPort
+    if ($portOwners.ContainsKey($port) -and !$published.ContainsKey($port) -and $listener.LocalAddress -in @('0.0.0.0','127.0.0.1','::')) {
+        throw "Port $port is held by Windows process PID $($listener.OwningProcess). No containers stopped."
+    }
+}
+if ($blockers.Count) {
+    if ((Read-Host 'Stop the listed containers to continue? Type Y and press Enter') -ne 'Y') {
+        throw 'Installation cancelled. No containers stopped.'
+    }
+    foreach ($id in $blockers.Keys) {
+        Run docker stop $id
+        Write-Host "To restart later: docker start $($blockers[$id])"
+    }
+}
 Run docker compose @bx up -d --wait nginx
 $php = @('exec','-T','--user','bitrix','--workdir','/opt/www','php')
 function Test-BitrixAdministrator {
